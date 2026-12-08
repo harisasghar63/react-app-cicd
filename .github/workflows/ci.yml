@@ -38,3 +38,32 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository }}:latest
             ghcr.io/${{ github.repository }}:${{ github.sha }}
+
+  deploy:
+    needs: docker
+    runs-on: [self-hosted, web01]
+    permissions:
+      packages: read
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}:${{ github.sha }}
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Deploy container
+        run: |
+          docker pull "$IMAGE"
+          docker rm -f react-app || true
+          docker run -d --name react-app --restart unless-stopped -p 8080:80 "$IMAGE"
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 10); do
+            curl -fsS http://localhost:8080/ >/dev/null && echo "site is up" && exit 0
+            sleep 3
+          done
+          docker logs react-app
+          exit 1
+      - name: Clean up old images
+        run: docker image prune -af --filter "until=72h"
