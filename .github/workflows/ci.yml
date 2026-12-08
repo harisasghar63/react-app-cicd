@@ -42,16 +42,14 @@ jobs:
   deploy:
     needs: docker
     runs-on: [self-hosted, web01]
+    timeout-minutes: 30
     permissions:
       packages: read
     env:
       IMAGE: ghcr.io/${{ github.repository }}:${{ github.sha }}
     steps:
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Deploy container
         run: |
           docker pull "$IMAGE"
@@ -65,5 +63,8 @@ jobs:
           done
           docker logs react-app
           exit 1
-      - name: Clean up old images
-        run: docker image prune -af --filter "until=72h"
+      - name: Clean up
+        if: always()
+        run: |
+          docker logout ghcr.io
+          docker image prune -af --filter "until=72h"
