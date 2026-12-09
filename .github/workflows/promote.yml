@@ -8,32 +8,39 @@ on:
 
 jobs:
   deploy-prod:
-    runs-on: [self-hosted, prod]
+    # Production (web02) has no reliable internet, so the staging host
+    # deploys to it over the private network via SSH.
+    runs-on: [self-hosted, web01]
     timeout-minutes: 30
     permissions:
       packages: read
     env:
       IMAGE: ghcr.io/${{ github.repository }}:${{ inputs.tag }}
+      PROD: gh-runner@192.168.1.50
     steps:
-      - name: Get image (use local copy if present)
+      - name: Get image on the deploy host
         run: |
-          if docker image inspect "$IMAGE" >/dev/null 2>&1; then
-            echo "Image already on host, skipping registry: $IMAGE"
-          else
+          if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
             docker pull "$IMAGE"
           fi
-      - name: Deploy container
+      - name: Copy image to production (only if missing)
         run: |
-          docker rm -f react-app || true
-          docker run -d --name react-app --restart unless-stopped -p 8080:80 "$IMAGE"
-      - name: Smoke test
+          if ssh -o BatchMode=yes "$PROD" docker image inspect "$IMAGE" >/dev/null 2>&1; then
+            echo "Image already on production"
+          else
+            docker save "$IMAGE" | gzip | ssh -o BatchMode=yes "$PROD" 'gunzip | docker load'
+          fi
+      - name: Deploy container on production
+        run: |
+          ssh -o BatchMode=yes "$PROD" "docker rm -f react-app || true; docker run -d --name react-app --restart unless-stopped -p 8080:80 $IMAGE"
+      - name: Smoke test over the network
         run: |
           for i in $(seq 1 10); do
-            curl -fsS http://localhost:8080/ >/dev/null && echo "production is up: $IMAGE" && exit 0
+            curl -fsS http://192.168.1.50:8080/ >/dev/null && echo "production is up: $IMAGE" && exit 0
             sleep 3
           done
-          docker logs react-app
+          ssh -o BatchMode=yes "$PROD" docker logs react-app
           exit 1
       - name: Clean up
         if: always()
