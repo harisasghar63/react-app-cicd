@@ -54,9 +54,9 @@ The workflow:
 
 1. Uses the image tag supplied in the workflow input
 2. Runs from the `web01` staging runner
-3. Copies the image over SSH to `192.168.1.50` if it is not already present
+3. Copies the image over SSH to `host_IP` if it is not already present
 4. Replaces the `react-app` container on the production host
-5. Smoke-tests `http://192.168.1.50:8080/`
+5. Smoke-tests `http://host_IP:8080/`
 
 ## Local Development
 
@@ -130,11 +130,11 @@ The workflows require the following infrastructure and repository configuration:
 - GitHub Actions enabled for the repository
 - A self-hosted runner registered with the `web01` label for staging
 - Docker available on `web01`
-- SSH access from `web01` to the production host as `gh-runner@192.168.1.50`
+- SSH access from `web01` to the production host as `gh-runner@host_IP`
 - Docker available on the production host
 - Package read/write access to GitHub Container Registry
 - Ports `8080` exposed on staging and production hosts
-- Production host address `192.168.1.50` reachable over the private network
+- Production host address `host_IP` reachable over the private network
 
 The deployment workflows use `GITHUB_TOKEN`; no Docker registry credentials need to be stored separately.
 
